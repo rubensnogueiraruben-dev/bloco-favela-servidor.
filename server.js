@@ -21,6 +21,9 @@ function makeCode() {
   for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
   return code;
 }
+function cleanCode(v) {
+  return String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+}
 function cleanState(data) {
   const n = (v, fallback = 0) => Number.isFinite(Number(v)) ? Math.max(-500, Math.min(500, Number(v))) : fallback;
   return {
@@ -31,22 +34,29 @@ function cleanState(data) {
 }
 
 io.on("connection", socket => {
-  socket.on("room:create", (_data, reply) => {
-    let code;
-    do { code = makeCode(); } while (rooms.has(code));
-    const room = { players: new Map() };
-    rooms.set(code, room);
+  socket.on("room:create", (data, reply) => {
+    const answer = r => { if (typeof reply === "function") reply(r); };
+    // Se o jogador digitou um código, a sala é criada com ele (os amigos usam o mesmo para entrar).
+    // Se deixou vazio, o servidor gera um código aleatório.
+    let code = cleanCode(data && data.code);
+    if (code) {
+      if (code.length < 4) return answer({ ok: false, error: "Use pelo menos 4 letras ou números no código da sala." });
+      if (rooms.has(code)) return answer({ ok: false, error: "Esse código já está em uso por outra sala. Escolha outro ou use ENTRAR NA SALA." });
+    } else {
+      do { code = makeCode(); } while (rooms.has(code));
+    }
+    rooms.set(code, { players: new Map() });
     joinRoom(code, socket, reply);
   });
 
   socket.on("room:join", (data, reply) => {
-    const code = String(data && data.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+    const code = cleanCode(data && data.code);
     joinRoom(code, socket, reply);
   });
 
   function joinRoom(code, client, reply) {
     const room = rooms.get(code);
-    if (!room) return typeof reply === "function" && reply({ ok: false, error: "Sala não encontrada. Confira o código." });
+    if (!room) return typeof reply === "function" && reply({ ok: false, error: "Sala não encontrada. Confira o código e peça para quem criou a sala continuar dentro dela." });
     if (room.players.size >= MAX_PLAYERS) return typeof reply === "function" && reply({ ok: false, error: "Sala cheia (máximo de 8 jogadores)." });
     if (client.data.room) leaveRoom(client);
     const player = { id: client.id, ...cleanState({ x: 0, y: 0, z: 10 }) };
