@@ -173,8 +173,8 @@ body.layout-edit .btn,body.layout-edit #joy{outline:3px dashed #ffb020;cursor:mo
   <p>Conecte ao servidor. Para jogar pela internet, use o endereço público do servidor. Na mesma Wi-Fi, use o endereço local do computador que está hospedando.</p>
   <label for="serverAddress">Endereço do servidor</label>
   <input id="serverAddress" placeholder="https://seu-servidor.onrender.com" autocomplete="url">
-  <label for="roomCode">Código da sala (para entrar)</label>
-  <input id="roomCode" placeholder="Ex.: FAVELA7" maxlength="12" autocapitalize="characters">
+  <label for="roomCode">Código da sala — ao CRIAR, escolha um (mín. 4 letras/números) ou deixe vazio; os amigos digitam o mesmo para ENTRAR</label>
+  <input id="roomCode" placeholder="Ex.: FAVELA7 (vazio = gerar código)" maxlength="12" autocapitalize="characters">
   <div class="lobbyActions">
    <button id="createRoomBtn">CRIAR SALA</button>
    <button id="joinRoomBtn">ENTRAR NA SALA</button>
@@ -1700,14 +1700,15 @@ function makeRemotePlayer(){
  marker.position.set(0,1.78,0);g.add(marker);
  scene.add(g);return g;
 }
+function showRoomHud(c){let d=document.getElementById('roomHud');if(!d){d=document.createElement('div');d.id='roomHud';d.style.cssText='position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:30;background:rgba(0,0,0,.55);color:#ffcf72;font:bold 13px sans-serif;padding:4px 10px;border-radius:8px;pointer-events:none;letter-spacing:1px';document.body.appendChild(d);}d.textContent='SALA: '+c;}
 function setLobbyStatus(t){document.getElementById('lobbyStatus').textContent=t;}
 function connectAndEnter(create){
  const addr=document.getElementById('serverAddress').value.trim() || location.origin;
  const code=document.getElementById('roomCode').value.trim().toUpperCase();
  if(!window.io){setLobbyStatus('Não foi possível carregar o cliente Socket.IO. Verifique a internet.');return;}
  if(netSocket){netSocket.disconnect();netSocket=null;}
- setLobbyStatus('Conectando ao servidor...');
- try{netSocket=io(addr,{transports:['websocket','polling'],timeout:10000});}
+ setLobbyStatus('Conectando ao servidor... (se ele estiver dormindo, pode levar até 1 minuto)');
+ try{netSocket=io(addr,{transports:['websocket','polling'],timeout:60000});}
  catch(e){setLobbyStatus('Endereço do servidor inválido.');return;}
  netSocket.once('connect',()=>{
   const event=create?'room:create':'room:join';
@@ -1715,7 +1716,7 @@ function connectAndEnter(create){
    if(!res||!res.ok){setLobbyStatus(res&&res.error?res.error:'Não foi possível entrar na sala.');netSocket.disconnect();netSocket=null;return;}
    netRoom=res.code;netPlayerId=netSocket.id;
    document.getElementById('roomCode').value=netRoom;
-   setLobbyStatus('Conectado! Sala '+netRoom+'. Iniciando partida...');
+   setLobbyStatus('Conectado! Sala '+netRoom+'. Iniciando partida...');showRoomHud(netRoom);
    if(res.players)res.players.forEach(p=>{if(p.id!==netPlayerId)updateRemotePlayer(p);});
    startMatch();
   });
@@ -1725,7 +1726,7 @@ function connectAndEnter(create){
  netSocket.on('player:update',p=>{if(p.id!==netPlayerId)updateRemotePlayer(p);});
  netSocket.on('player:left',id=>{const g=remotePlayers.get(id);if(g){scene.remove(g);remotePlayers.delete(id);}});
  netSocket.on('room:full',()=>setLobbyStatus('Sala cheia (máximo de 8 jogadores).'));
- netSocket.on('disconnect',()=>{if(running)setLobbyStatus('Conexão perdida com o servidor.');remotePlayers.forEach(g=>scene.remove(g));remotePlayers.clear();});
+ netSocket.on('disconnect',()=>{const rh=document.getElementById('roomHud');if(rh)rh.remove();if(running)setLobbyStatus('Conexão perdida com o servidor.');remotePlayers.forEach(g=>scene.remove(g));remotePlayers.clear();});
 }
 function updateRemotePlayer(p){
  if(!p||!p.id)return;
